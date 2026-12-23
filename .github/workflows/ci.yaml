@@ -23,6 +23,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.50.4 # keep in sync with .fvmrc
           cache: true
 
       # Resolves the root app and all workspace modules.
