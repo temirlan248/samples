@@ -23,6 +23,11 @@ environment:
 
 workspace:
   - modules/animations_demo
+  - modules/async_demo
+  - modules/isolates_streams_demo
+  - modules/inherited_widget_demo
+  - modules/platform_channels_demo
+  - modules/types_collections_demo
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -35,6 +40,16 @@ dependencies:
     sdk: flutter
   animations_demo:
     path: modules/animations_demo
+  async_demo:
+    path: modules/async_demo
+  isolates_streams_demo:
+    path: modules/isolates_streams_demo
+  inherited_widget_demo:
+    path: modules/inherited_widget_demo
+  platform_channels_demo:
+    path: modules/platform_channels_demo
+  types_collections_demo:
+    path: modules/types_collections_demo
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
