@@ -118,6 +118,7 @@ void listExamples() {
   print('$copy $view');
 
   /// Менять длину списка во время обхода нельзя
+  /// Dart VM бросит ошибку, а веб в debug может промолчать и пропустить элементы
   final numbers = [1, 2, 3, 4];
   try {
     for (final number in numbers) {
@@ -160,11 +161,11 @@ void setExamples() {
     'length: ${users.length}',
   );
 
-  /// Один и тот же объект лежит в Set дважды
-  users.add(user);
+  /// Уникальность сломана: в Set два элемента, равных по ==
+  users.add(MutableUser('banana'));
 
-  /// 2
-  print(users.length);
+  /// length: 2, equal: true
+  print('length: ${users.length}, equal: ${users.first == users.last}');
 }
 
 /// LinkedHashMap - дефолт для {}, порядок вставки, доступ в среднем O(1)
