@@ -1,10 +1,12 @@
 // ignore_for_file: avoid_print
 
 import 'dart:collection';
+import 'dart:convert';
 
 void main() {
   objectAndDynamic();
   listMapSet();
+  jsonExamples();
 }
 
 /// Object
@@ -249,6 +251,68 @@ void groupTransactions() {
 }
 
 // endregion Collections & Map
+
+// region Dynamic vs static typing (JSON)
+/// jsonDecode возвращает dynamic: компилятор не знает, что внутри.
+/// Поэтому типы проверяем один раз на границе, дальше работаем с моделью
+void jsonExamples() {
+  /// Сервер прислал age строкой вместо числа
+  final dynamic raw = jsonDecode('{"name": "Alice", "age": "30"}');
+
+  /// Опечатка в ключе компилируется и молча даёт null
+  print(raw['nmae']);
+
+  /// Несуществующий метод тоже компилируется, но падает в рантайме
+  try {
+    raw.foo();
+  } on NoSuchMethodError {
+    print('NoSuchMethodError');
+  }
+
+  /// Неверный тип всплывает только при использовании, далеко от разбора
+  try {
+    print(raw['age'] + 1);
+  } on TypeError {
+    print('TypeError');
+  }
+
+  /// Типизированный разбор: ошибка сразу и с понятным текстом
+  /// FormatException: Unexpected user: {name: Alice, age: 30}
+  try {
+    parseUser(raw);
+  } on FormatException catch (e) {
+    print(e);
+  }
+
+  /// User: Alice - 30
+  final user = parseUser(jsonDecode('{"name": "Alice", "age": 30}'));
+  print(user);
+
+  /// Опечатка в поле модели - ошибка компиляции
+  // print(user.nmae);
+
+  /// Список из JSON - это List<dynamic>, даже если внутри одни строки
+  final dynamic tags = jsonDecode('["a", "b"]');
+
+  /// false
+  print(tags is List<String>);
+
+  /// Копия с проверкой типа каждого элемента
+  final typedTags = List<String>.from(tags);
+
+  /// A
+  print(typedTags.first.toUpperCase());
+}
+
+/// Object?, а не dynamic: без проверки типа с ним ничего не сделать
+User parseUser(Object? json) => switch (json) {
+  {'name': final String name, 'age': final int age} => User(
+    name: name,
+    age: age,
+  ),
+  _ => throw FormatException('Unexpected user: $json'),
+};
+// endregion Dynamic vs static typing (JSON)
 
 class User {
   final String name;
