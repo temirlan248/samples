@@ -11,6 +11,10 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
+  demo_kit:
+    path: ../demo_kit
+  material_ui: ^1.14.0
+  provider: ^6.1.6
 
 dev_dependencies:
   flutter_test:

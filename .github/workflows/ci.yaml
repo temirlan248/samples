@@ -4,14 +4,20 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+'] # a tag like v1.2.0 also publishes a release
+  workflow_dispatch: # manual run, also runs the demos on an emulator
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FLUTTER_VERSION: 3.50.4 # keep in sync with .fvmrc
+
+# Cheap checks go first: builds start only after check and test pass.
 jobs:
   check:
     name: Format & analyze
@@ -23,7 +29,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.50.4 # keep in sync with .fvmrc
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       # Resolves the root app and all workspace modules.
@@ -37,3 +43,162 @@ jobs:
       - name: Analyze
         if: ${{ !cancelled() }}
         run: flutter analyze
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # New modules with a test folder are picked up automatically.
+      # All modules run even if one fails, so one run reports every failure.
+      - name: Unit & widget tests
+        run: |
+          failed=0
+          for dir in . modules/*/; do
+            [ -d "$dir/test" ] || continue
+            echo "::group::$dir"
+            (cd "$dir" && flutter test) || { failed=1; echo "::error::Tests failed in $dir"; }
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
+      # Console demo without tests: check that it runs.
+      - name: Run types & collections demo
+        if: ${{ !cancelled() }}
+        run: dart run modules/types_collections_demo/lib/main.dart
+
+  build-android:
+    name: Build Android
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Tag v1.2.0 becomes version 1.2.0. Otherwise the pubspec version is used.
+      - name: Build APK
+        run: |
+          args=(--release --build-number "$GITHUB_RUN_NUMBER")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            args+=(--build-name "${GITHUB_REF_NAME#v}")
+          fi
+          flutter build apk "${args[@]}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # macOS minutes are expensive, so pull requests skip this job.
+  build-ios:
+    name: Build iOS (no codesign)
+    if: github.event_name != 'pull_request'
+    needs: [check, test]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS
+        run: flutter build ios --release --no-codesign
+
+  # Slow: scenarios wait for real animations and timeouts. Manual run only.
+  integration:
+    name: Demos on emulator
+    if: github.event_name == 'workflow_dispatch'
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Without KVM the emulator is too slow to be useful.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run demos
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          script: flutter test integration_test/demos_test.dart --reporter expanded
+
+  release:
+    name: GitHub release
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: [build-android, build-ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # only this job may create a release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-apk
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mv app-release.apk "samples-$GITHUB_REF_NAME.apk"
+          gh release create "$GITHUB_REF_NAME" "samples-$GITHUB_REF_NAME.apk" \
+            --verify-tag --generate-notes

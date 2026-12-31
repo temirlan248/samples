@@ -1,30 +1,27 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:samples/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('с главного экрана открывается каждое демо', (tester) async {
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    // Async не открываем: он сразу идёт в сеть, его тесты в самом модуле.
+    for (final title in [
+      'Изоляты и стримы',
+      'Анимации',
+      'InheritedWidget и DI',
+      'Platform channels',
+    ]) {
+      await tester.tap(find.text(title));
+      // Не pumpAndSettle: на экранах с замером индикатор крутится всегда.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Демо ИПР'), findsNothing);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Демо ИПР'), findsOneWidget);
+    }
   });
 }

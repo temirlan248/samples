@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Нужен async_demo. В debug разрешение уже есть, в release его нет. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="samples"
         android:name="${applicationName}"
