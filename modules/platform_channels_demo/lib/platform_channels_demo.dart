@@ -1,2 +1,4 @@
-/// Публичный API модуля: сюда добавляются export-ы из `src/`.
+/// Демо platform channels (цель 5 ИПР).
 library;
+
+export 'src/platform_channels_screen.dart';
